@@ -44,5 +44,6 @@ for k, p in P.items():
     out.append({"id": k, "n": p["n"], "t": p["t"], "p": pos or (["Util"] if bat else ["RP"]), "s": p["s"], "m": p["m"], "v": prev.get(k), "y": born.get(k), "d": p["d"]})
 bats = sorted((p for p in out if p["id"][0] == "B" and p["s"][0] > 0), key=lambda p: -p["s"][0])[:400]
 arms = sorted((p for p in out if p["id"][0] == "P"), key=lambda p: -(p["s"][0] + 12*p["s"][5] + 5*p["s"][6]))[:360]
+if len(bats) < 250 or len(arms) < 250: sys.exit("Too few players so far this season; keeping the current file.")
 json.dump({"season": year, "through": last, "built": datetime.date.today().isoformat(), "players": bats + arms}, open("mlb.json", "w"), separators=(",", ":"))
 print(year, last, len(bats), len(arms), os.path.getsize("mlb.json"), "with last season:", sum(1 for p in bats+arms if p["v"]), "with age:", sum(1 for p in bats+arms if p["y"]))

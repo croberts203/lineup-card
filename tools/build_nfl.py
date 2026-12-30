@@ -67,6 +67,7 @@ for r in load("tm"):
     D.setdefault(t, {})[w] = round(v, 1); allowed.setdefault(T(r["opponent_team"]), []).append(v)
 for t, w in D.items(): out.append({"id": "DEF-" + t, "n": t + " defense", "p": "DEF", "t": t, "s": "", "i": "", "a": None, "w": [[w[k], 0] if k in w else None for k in range(1, last+1)], "v": None})
 out.sort(key=lambda p: -sum(x[0] + x[1]/2 for x in p["w"] if x))
+if len(out) < 200: sys.exit("Too few players so far this season; keeping the current file.")
 json.dump({"season": Y, "week": week, "through": last, "built": datetime.date.today().isoformat(), "bye": byes, "sched": {t: {str(w): o for w, o in s.items() if w >= week} for t, s in sched.items()}, "imp": imp,
            "allowed": {t: [round(sum(v)/len(v), 2), len(v)] for t, v in allowed.items()}, "players": out}, open("nfl.json", "w"), separators=(",", ":"))
 print(Y, "week", week, len(out), "players", len(imp), "teams with expected points", os.path.getsize("nfl.json"))
