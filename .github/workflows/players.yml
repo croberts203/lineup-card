@@ -1,0 +1,15 @@
+name: Update players
+on:
+  schedule: [{ cron: "23 10 * * *" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/build_nfl.py || echo 'NFL not updated'
+      - run: python3 tools/build_mlb.py || echo 'MLB not updated'
+      - run: |
+          git config user.name "lineup-card-bot"; git config user.email "actions@users.noreply.github.com"
+          git checkout -- $(git diff --name-only | grep json | xargs -r -I{} sh -c 'python3 -m json.tool {} >/dev/null 2>&1 || echo {}') 2>/dev/null || true; git add nfl.json mlb.json; git diff --cached --quiet || (git commit -m "Update players" && git push)
