@@ -3,6 +3,7 @@ Fantasy football and baseball companion. Runs three ways: made-up sample leagues
 
 - `nfl.json` and `mlb.json` hold the real players. `.github/workflows/players.yml` rebuilds both every morning; by hand: `python3 tools/build_nfl.py` and `python3 tools/build_mlb.py`.
 - Data: nflverse (CC BY 4.0), Dugout Nightly (CC BY 4.0), and 2025 totals and birth years in `tools/mlb_seed.json` from the Lahman Baseball Database, SABR (CC BY-SA 3.0, and so is that file).
+- `feed.js` gets same-day information in the visitor's own browser: Sleeper (NFL injuries, depth charts; at most once a day), Open-Meteo (wind), MLB (lineups, starting pitchers, injured lists). **All three are free for personal, non-commercial use only.** Ads, sales or paid versions need their permission first.
 - `engine.js` has all the maths, `real.js` real-player mode, `live.js` Yahoo, `app.js` the screens.
 
 ## Connecting Yahoo

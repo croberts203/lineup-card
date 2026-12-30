@@ -46,7 +46,7 @@
     const everyone = by(await withStats(lg, [...rosters.flat(), ...free.flat()]));
     teams.forEach((t, i) => { t.roster = rosters[i].map(p => everyone[p.key]); });
     const agents = [...new Set(free.flat().map(p => p.key))].map(k => ({ ...everyone[k], slot: '' }));
-    if (lg.sport === 'nfl' && root.Real) await Real.enrich([...teams.flatMap(t => t.roster), ...agents], lg);
+    if (root.Real) await Real.enrich([...teams.flatMap(t => t.roster), ...agents], lg);
     Engine.project([...teams.flatMap(t => t.roster), ...agents], lg);
     // The rest of the regular season, for playoff odds.
     const wk = []; if (!lg.finished) for (let w = lg.week; w < (lg.playoffStart || lg.endWeek + 1); w++) wk.push(w);
@@ -104,6 +104,6 @@
       store.set((await r.json()).session);
     },
     async signOut() { const s = store.get(); store.set(null); if (s) await fetch(cfg() + '/logout', { method: 'POST', headers: { 'x-session': s } }).catch(() => {}); },
-    leagues: () => get('users;use_login=1/games;game_codes=nfl,mlb/leagues').then(Yahoo.leagues), league, draft, picks, check
+    leagues: () => get('users;use_login=1/games;game_codes=nfl,mlb/leagues').then(Yahoo.leagues), reproject: d => Engine.project([...d.teams.flatMap(t => t.roster), ...d.agents], d.league), league, draft, picks, check
   };
 })(this);

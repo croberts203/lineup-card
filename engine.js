@@ -20,12 +20,63 @@
       else p.base = (n * (0.2 * recent + 0.8 * season) + 5 * (p.prev ?? typical)) / (n + 5);
       const two = played.slice(0, 2);
       p.trend = two.length === 2 && season > 0 ? mean(two) - season : 0; p.seasonAvg = season;
-      // Matchup: who a defense plays matters a lot. For everyone else, only how much their team should score.
-      let wk = p.base;
-      if (mainPos(p) === 'DEF') { if (p.oppAllowed) wk += 0.2 * p.oppAllowed[1] * (p.oppAllowed[0] - typical) / (p.oppAllowed[1] + 6); if (p.oppImp != null) wk -= 0.35 * (p.oppImp - 22.5); }
-      else if (p.imp != null) wk *= 1 + 0.25 * (p.imp - 22.5) / 22.5;
-      p.proj = OUT.test(p.status) || (p.bye && p.bye === lg.week) ? 0 : Math.max(0, wk) * (p.status === 'Q' ? 0.85 : p.status === 'D' ? 0.3 : 1);
     }
+    if (lg.real) nextUp(players);
+    for (const p of players) {
+      // Matchup: who a defense plays matters a lot. For everyone else, only how much their team should score.
+      const pos = mainPos(p), typical = AVG[pos] ?? 6; let wk = p.base; p.why = [];
+      if (pos === 'DEF') { if (p.oppAllowed) wk += 0.2 * p.oppAllowed[1] * (p.oppAllowed[0] - typical) / (p.oppAllowed[1] + 6); if (p.oppImp != null) wk -= 0.35 * (p.oppImp - 22.5); }
+      else if (p.imp != null) wk *= 1 + 0.25 * (p.imp - 22.5) / 22.5;
+      if (p.snap && pos !== 'QB') { wk += 0.55 * p.snap * p.base; if (Math.abs(p.snap) >= 0.1) p.why.push(p.share != null ? `On the field for ${Math.round(p.share * 100)}% of plays lately, ${p.snap > 0 ? 'up' : 'down'} from ${Math.round((p.share - p.snap) * 100)}%` : `Playing time ${p.snap > 0 ? 'up' : 'down'}`); }
+      if (pos === 'QB' && p.opp) wk += String(p.opp).startsWith('@') ? -0.4 : 0.4;
+      if (p.wind >= 12) { const w = { QB: 1.2, K: 0.8, WR: 0.5 }[pos] || 0; wk -= w; if (w) p.why.push(`Wind ${Math.round(p.wind)} mph`); }
+      if (p.lift) { wk += p.lift; p.why.unshift(`${p.liftWhy}, +${p.lift.toFixed(1)}`); }
+      const m = playMult(p); p.own = p.bye && p.bye === lg.week ? 0 : Math.max(0, wk) * m; p.proj = p.own;
+    }
+    if (lg.experts) blend(players, lg.experts);
+  }
+  // Injured players, from 3,900 real cases in 2022-2026: Doubtful almost never plays. Questionable depends on practice.
+  // The share is how often he plays times how well he does when he plays.
+  const Q = { F: [0.9, 0.83], L: [0.72, 0.68], N: [0.49, 0.4], '': [0.7, 0.65] };
+  const isOut = p => OUT.test(p.status || '') || p.status === 'D';
+  const playMult = p => isOut(p) ? 0 : p.status === 'Q' ? (Q[p.practice || ''] || Q[''])[1] : p.practice === 'N' ? 0.75 : 1;
+  const playOdds = p => isOut(p) ? 0 : p.status === 'Q' ? (Q[p.practice || ''] || Q[''])[0] : 1;
+  // Next man up: when a lead back sits, the next back gains about 6 points and the third about 3. For receivers it is about 2 each.
+  function nextUp(players) {
+    const by = {}; for (const p of players) { p.lift = 0; p.liftWhy = ''; const k = mainPos(p); if ((k === 'RB' || k === 'WR') && p.team) (by[p.team + k] ??= []).push(p); }
+    for (const l of Object.values(by)) {
+      const rb = mainPos(l[0]) === 'RB', lead = l.filter(p => (p.recent || []).slice(0, 2).some(x => x) || playOdds(p) === 1).sort((a, b) => b.base - a.base)[0];
+      if (!lead || lead.base < (rb ? 9 : 10) || playOdds(lead) === 1 || !(lead.recent || []).slice(0, 2).some(x => x)) continue;
+      const miss = 1 - playOdds(lead), gain = rb ? [5.5, 3] : [2, 2, 2];
+      l.filter(p => p !== lead && playOdds(p) > 0).sort((a, b) => b.base - a.base).slice(0, gain.length).forEach((p, i) => { p.lift = gain[i] * miss; p.liftWhy = `${lead.name} ${miss === 1 ? 'is out' : 'may sit'}`; p.liftFor = lead; });
+    }
+  }
+  // Expert rankings, when the person adds them. They beat this formula (64.0% to 62.5% on 2026 pairs), so they get 70%.
+  const CURVE = { QB: [-1.328, 2.272, 19.004], RB: [-0.676, 0.006, 17.307], WR: [-0.544, -0.311, 17.262], TE: [-0.33, -0.805, 11.7] };
+  function blend(players, ranks) {
+    const own = {}; for (const p of players) (own[mainPos(p)] ??= []).push(p.own); for (const l of Object.values(own)) l.sort((a, b) => b - a);
+    for (const p of players) {
+      const pos = mainPos(p), r = ranks[nameKey(p.name) + '|' + pos]; p.expert = r || null; if (!r || isOut(p) || !p.own) continue;
+      const c = CURVE[pos], l = Math.log(r), e = c ? Math.max(1, c[0] * l * l + c[1] * l + c[2]) : own[pos][Math.min(r - 1, own[pos].length - 1)];
+      p.proj = 0.7 * e + 0.3 * p.own; p.why.push(`Experts rank him ${pos}${r}`);
+    }
+  }
+  const nameKey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').trim();
+  // Reads a pasted ranking from any site: finds known names line by line and keeps their order within each position.
+  const NICK = { cardinals: 'ARI', falcons: 'ATL', ravens: 'BAL', bills: 'BUF', panthers: 'CAR', bears: 'CHI', bengals: 'CIN', browns: 'CLE', cowboys: 'DAL', broncos: 'DEN', lions: 'DET', packers: 'GB', texans: 'HOU', colts: 'IND', jaguars: 'JAX', chiefs: 'KC', chargers: 'LAC', rams: 'LAR', raiders: 'LV', dolphins: 'MIA', vikings: 'MIN', patriots: 'NE', saints: 'NO', giants: 'NYG', jets: 'NYJ', eagles: 'PHI', steelers: 'PIT', seahawks: 'SEA', ers: 'SF', buccaneers: 'TB', titans: 'TEN', commanders: 'WAS' };
+  function readRanks(text, players) {
+    const full = new Map(), short = new Map(), add = (m, k, p) => m.has(k) ? m.get(k).push(p) : m.set(k, [p]);
+    for (const p of players) { const k = nameKey(p.name), w = k.split(' '); add(full, k, p); if (w.length > 1) add(short, w[0][0] + ' ' + w.slice(1).join(' '), p); }
+    const seen = new Set(), order = [];
+    for (const raw of String(text).split(/\n|\t(?=\s*\d+\s*\t)/)) {
+      const w = nameKey(raw.replace(/[|,()\t.]/g, ' ')).split(/ +/).filter(Boolean); let hit = null;
+      for (let i = 0; i < w.length && !hit; i++) for (let n = 5; n >= 2 && !hit; n--) { const k = w.slice(i, i + n).join(' ').replace(/ (jr|sr|ii|iii|iv|v)$/, ''); hit = full.get(k) || (w[i].length === 1 && (short.get(k) || []).length === 1 ? short.get(k) : null); }
+      if (!hit) { const t = w.map(x => NICK[x]).find(Boolean); hit = t ? players.filter(p => p.pos === 'DEF' && p.team === t) : null; }
+      if (hit && hit.length > 1) hit = hit.filter(p => w.some(x => x.toUpperCase() === mainPos(p) || x.toUpperCase() === p.team)).slice(0, 1).concat(hit).slice(0, 1);
+      if (hit && hit[0] && !seen.has(hit[0].key)) { seen.add(hit[0].key); order.push(hit[0]); }
+    }
+    const n = {}, ranks = {}; for (const p of order) { const k = mainPos(p); n[k] = (n[k] || 0) + 1; ranks[nameKey(p.name) + '|' + k] = n[k]; }
+    return { order, ranks, counts: n };
   }
 
   // Category leagues. Each category becomes "how far above the average player", then they add up.
@@ -38,7 +89,8 @@
       // Tested on 2026 MLB games: 30% on the last 30 days predicts the next month best.
       const s = sum(p.z), r = Object.keys(p.zr).length ? sum(p.zr) : null;
       p.trend = r == null ? 0 : r - s; p.base = r == null ? s : 0.7 * s + 0.3 * r;
-      p.proj = OUT.test(p.status) ? null : p.base;
+      const d = p.day;
+      p.proj = OUT.test(p.status) || (d && d.play === false) ? null : p.base + (d && d.bonus || 0);
     }
   }
   function score(players, lg, from, to) {
@@ -188,10 +240,11 @@
   function movers(me, teams, agents, lg) {
     const min = lg.scoring === 'points' ? 2 : 1, ok = p => !OUT.test(p.status) && !inReserve(p), up = (a, b) => b.trend - a.trend;
     const others = teams.filter(t => t !== me).flatMap(t => (t.roster || []).map(p => ({ p, team: t })));
+    const score2 = p => p.base + (p.lift || 0) + (p.snap != null ? 3.9 * p.snap + 0.08 * p.trend : 0.15 * p.trend);
     const lvl = (p) => lg.scoring === 'points' ? p.seasonAvg : p.base;
     const s = others.filter(x => x.p.pos !== 'K' && x.p.pos !== 'DEF').map(x => lvl(x.p)).sort((a, b) => a - b), mid = s[Math.floor(s.length * 0.6)] ?? 0;
     return {
-      rising: agents.filter(p => ok(p) && p.trend > min / 2).sort((a, b) => (b.base + 0.15 * b.trend) - (a.base + 0.15 * a.trend)).filter((p, i, l) => l.slice(0, i).filter(q => mainPos(q) === mainPos(p)).length < 2).slice(0, 5),
+      rising: agents.filter(p => ok(p) && (p.lift > 1 || p.snap >= 0.08 || (p.snap == null && p.trend > min / 2))).sort((a, b) => score2(b) - score2(a)).filter((p, i, l) => l.slice(0, i).filter(q => mainPos(q) === mainPos(p)).length < 2).slice(0, 5),
       buyLow: others.filter(x => ok(x.p) && x.p.trend < -min && lvl(x.p) >= mid).sort((a, b) => a.p.trend - b.p.trend).slice(0, 4),
       sellHigh: me.roster.filter(p => ok(p) && p.trend > min).sort(up).slice(0, 4)
     };
@@ -258,6 +311,6 @@
     const tail = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
     return { p: z > 0 ? 1 - tail : tail, me: a.m, opp: b.m };
   }
-  const api = { packages, playoffOdds, carry, leagueTrades, movers, needs, draftValues, draftNext, myPicks, mainPos, RESERVE, OUT, num, starters, inReserve, project, best, current, moves, waivers, trade, findTrades, winChance, strength };
+  const api = { isOut, playOdds, readRanks, nameKey, packages, playoffOdds, carry, leagueTrades, movers, needs, draftValues, draftNext, myPicks, mainPos, RESERVE, OUT, num, starters, inReserve, project, best, current, moves, waivers, trade, findTrades, winChance, strength };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

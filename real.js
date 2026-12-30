@@ -4,20 +4,20 @@
   const load = (sport = 'nfl') => files[sport] ??= fetch(sport + '.json').then(r => { if (!r.ok) throw new Error('The player file did not load.'); return r.json(); }).catch(e => { delete files[sport]; throw e; });
   const FLEX = { RB: ['RB', 'W/R/T'], WR: ['WR', 'W/R/T'], TE: ['TE', 'W/R/T'] };
   const SLOTS = [['QB', 1], ['WR', 2], ['RB', 2], ['TE', 1], ['W/R/T', 1], ['K', 1], ['DEF', 1], ['BN', 6], ['IR', 1]];
-  const league = (f, o) => ({ key: 'real.nfl', name: o.name || 'My league', sport: 'nfl', season: f.season, week: f.week, endWeek: 17, scoring: 'points', playoffTeams: 0, playoffStart: 15, cats: [], numTeams: o.teams.length,
+  const league = (f, o) => ({ key: 'real.nfl', name: o.name || 'My league', sport: 'nfl', season: f.season, week: f.week, endWeek: 17, scoring: 'points', playoffTeams: 0, playoffStart: 15, cats: [], numTeams: o.teams.length, real: true, experts: o.experts && o.experts.week === f.week && o.experts.season === f.season ? o.experts.ranks : null,
     slots: SLOTS.map(([pos, n]) => ({ pos, count: (o.slots && o.slots[pos]) ?? n })) });
   const at = x => String(x || '').replace('@', '');
   function player(f, r, ppr) {
     const pt = w => w ? w[0] + ppr * w[1] : 0, got = r.w.filter(Boolean), opp = (f.sched[r.t] || {})[f.week];
     // The last four weeks his team played, newest first. Zero means he sat out.
     const weeks = []; for (let w = f.through; w > 0 && weeks.length < 4; w--) if (f.bye[r.t] !== w) weeks.push(pt(r.w[w - 1]));
-    return { key: r.id, name: r.n, team: r.t, pos: r.p, elig: FLEX[r.p] || [r.p], type: 'O', status: r.s, note: r.i, bye: f.bye[r.t] || 0, slot: 'BN', stats: {}, owned: null, age: r.a,
+    return { key: r.id, name: r.n, team: r.t, pos: r.p, elig: FLEX[r.p] || [r.p], type: 'O', status: r.s, note: r.i, practice: r.pr || '', snap: r.x || 0, share: r.sn, bye: f.bye[r.t] || 0, slot: 'BN', stats: {}, owned: null, age: r.a,
       games: got.length, seasonPts: got.reduce((a, w) => a + pt(w), 0), recent: weeks, prev: r.v ? r.v[0] + ppr * r.v[1] : undefined, log: r.w.map(w => w ? Math.round(pt(w) * 10) / 10 : null),
       opp, imp: f.imp[r.t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)], locked: false };
   }
   // o: { teams: [names], own: {playerId: team number}, ppr, opp, slots }
   function build(f, o) {
-    const mlb = !f.sched, lg = mlb ? mlbLeague(f, o) : league(f, o), all = f.players.map(r => mlb ? mlbPlayer(f, r) : player(f, r, o.ppr)); Engine.project(all, lg);
+    const mlb = !f.sched, lg = mlb ? mlbLeague(f, o) : league(f, o), all = f.players.map(r => mlb ? mlbPlayer(f, r) : player(f, r, o.ppr)); if (root.Feed) Feed.apply(all, f, lg); Engine.project(all, lg);
     const teams = o.teams.map((name, i) => ({ key: 'r' + i, name, manager: '', mine: !i, rank: i + 1, w: 0, l: 0, t: 0, pf: 0, pa: 0, roster: all.filter(p => o.own[p.key] === i) }));
     for (const t of teams) for (const x of Engine.best(t.roster, lg, 'proj').lineup) if (x.p) x.p.slot = x.slot;
     const agents = all.filter(p => !(p.key in o.own)).sort((a, b) => b.base - a.base).slice(0, mlb ? 260 : 160).map(p => ({ ...p, slot: '' }));
@@ -80,18 +80,24 @@
   const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').trim();
   const YT = { JAC: 'JAX', WSH: 'WAS', LA: 'LAR' };
   async function enrich(ps, lg) {
-    let f; try { f = await load(); } catch { return; }
-    if (f.season !== lg.season) return;
+    let f; try { f = await load(lg.sport); } catch { return; }
+    if (!f || !f.players) return;
+    if (lg.sport === 'mlb') { if (f.season === lg.season && !over(f)) { await daily(f, [...new Set(ps.filter(p => p.slot).map(p => p.team))]); Feed.apply(ps, f, lg, true); } return; }
+    if (f.season !== lg.season) return; lg.real = f.week === lg.week;
     const by = new Map(f.players.map(r => [norm(r.n) + '|' + r.p, r]));
     for (const p of ps) {
       const pos = Engine.mainPos(p), t = YT[p.team] || p.team, r = by.get(norm(p.name) + '|' + pos), opp = f.week === lg.week ? (f.sched[t] || {})[f.week] : null;
       if (opp) Object.assign(p, { opp, imp: f.imp[t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)] });
       if (!r || pos === 'DEF') continue;
+      p.snap = r.x || 0; p.share = r.sn; if (r.pr && lg.real) p.practice = r.pr;
       const got = r.w.filter(Boolean); p.games = Math.min(got.length, lg.week - 1) || undefined;
       // Last season is in half-PPR here; scale it to this league's scoring.
       const half = got.reduce((a, w) => a + w[0] + w[1] / 2, 0); if (r.v && half > 0 && p.seasonPts > 0) p.prev = (r.v[0] + r.v[1] / 2) * Math.min(1.6, Math.max(0.6, p.seasonPts / half));
     }
+    if (root.Feed && lg.real) { await daily(f); Feed.apply(ps, f, lg, true); }
   }
-  const api = { load, build, board, enrich, player, norm, ranks, over, CATS, STD, MSLOTS };
+  // Fetches the same-day feeds that matter for this sport. Anything that fails is simply left out.
+  const daily = (f, clubs) => f.sched ? Promise.allSettled([Feed.nfl(f), Feed.wind(f)]) : over(f) ? Promise.resolve([]) : Promise.allSettled([Feed.mlbDay(), Feed.mlbIL(clubs)]);
+  const api = { daily, load, build, board, enrich, player, norm, ranks, over, CATS, STD, MSLOTS };
   if (typeof module !== 'undefined') module.exports = api; else root.Real = api;
-})(this);
+})(typeof window === "undefined" ? globalThis : window);
