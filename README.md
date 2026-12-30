@@ -19,3 +19,7 @@ Tested on recorded Yahoo responses and a mock sign-in, not yet on a live Yahoo a
 ## Success scores
 
 `score.js` gives every move a score from 0 to 100: the chance it works out. Each source of advice (forecast, playing time, betting lines, injuries, opponent, expert rankings, and for baseball batting order, opposing starter, strikeout rate, innings and so on) has a weight fitted by logistic regression on pairs of players. Football weights were fitted on 2022 to 2025 and checked on 2026. Baseball weights were fitted on games up to early August 2026 and checked on the rest. The Lineup tab lists every weight and the test results.
+
+## The daily run
+
+`daily.js` plays every player's next week 2,000 times (500 for baseball), using how players at each forecast really scored from 2022 to 2025, then plays every team against every other. The Numbers tab shows it. `tools/grade.mjs` runs each morning after the player files are built: it saves the coming week's forecasts before kickoff and grades them afterwards in `record.json`.
