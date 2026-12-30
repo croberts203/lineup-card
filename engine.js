@@ -31,7 +31,7 @@
       if (pos === 'QB' && p.opp) wk += String(p.opp).startsWith('@') ? -0.4 : 0.4;
       if (p.wind >= 12) { const w = { QB: 1.2, K: 0.8, WR: 0.5 }[pos] || 0; wk -= w; if (w) p.why.push(`Wind ${Math.round(p.wind)} mph`); }
       if (p.lift) { wk += p.lift; p.why.unshift(`${p.liftWhy}, +${p.lift.toFixed(1)}`); }
-      const m = playMult(p); p.own = p.bye && p.bye === lg.week ? 0 : Math.max(0, wk) * m; p.proj = p.own;
+      p.fit = Math.max(0, wk); p.ep = null; const m = playMult(p); p.own = p.bye && p.bye === lg.week ? 0 : Math.max(0, wk) * m; p.proj = p.own;
     }
     if (lg.experts) blend(players, lg.experts);
   }
@@ -56,9 +56,10 @@
   function blend(players, ranks) {
     const own = {}; for (const p of players) (own[mainPos(p)] ??= []).push(p.own); for (const l of Object.values(own)) l.sort((a, b) => b - a);
     for (const p of players) {
-      const pos = mainPos(p), r = ranks[nameKey(p.name) + '|' + pos]; p.expert = r || null; if (!r || isOut(p) || !p.own) continue;
-      const c = CURVE[pos], l = Math.log(r), e = c ? Math.max(1, c[0] * l * l + c[1] * l + c[2]) : own[pos][Math.min(r - 1, own[pos].length - 1)];
-      p.proj = 0.7 * e + 0.3 * p.own; p.why.push(`Experts rank him ${pos}${r}`);
+      const pos = mainPos(p), r = ranks[nameKey(p.name) + '|' + pos]; p.expert = r || null; if (!r) continue;
+      const c = CURVE[pos], l = Math.log(r), e = c ? Math.max(1, c[0] * l * l + c[1] * l + c[2]) : own[pos][Math.min(Math.round(r) - 1, own[pos].length - 1)];
+      p.ep = e; p.fit = 0.7 * e + 0.3 * p.fit; if (isOut(p) || !p.own) continue;
+      p.proj = 0.7 * e + 0.3 * p.own; p.why.push(`Experts rank him ${pos}${Math.round(r)}`);
     }
   }
   const nameKey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/ (jr|sr|ii|iii|iv|v)$/, '').trim();
@@ -173,7 +174,7 @@
       const with_ = [...roster, a], gain = strength(with_, lg, field) - before;
       const line = new Set(best(with_, lg, field).lineup.map(x => x.p));
       const spare = droppable.filter(p => !line.has(p)).sort((x, y) => x.base - y.base)[0];
-      return { p: a, gain, drop: spare || null, bench: !line.has(a), wasStarter: inLine.has(spare) };
+      return { p: a, gain, drop: spare || null, over: [...inLine].find(p => p && !line.has(p)) || null, bench: !line.has(a), wasStarter: inLine.has(spare) };
     }).sort((x, y) => y.gain - x.gain || (y.p[field] ?? -99) - (x.p[field] ?? -99));
   }
 

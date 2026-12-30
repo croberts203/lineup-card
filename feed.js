@@ -79,21 +79,21 @@
     keep.set('il', c); return D.il = c;
   }
   function applyMlb(players, f, lg) {
-    if (!f) return; const era = new Map(f.players.filter(p => p.id[0] === 'P' && p.s[0] >= 60).map(p => [p.id.slice(1), p.s[2] * 27 / p.s[0]]));
+    if (!f) return; const xw = new Map(f.players.filter(p => p.id[0] === 'P' && p.e).map(p => [p.id.slice(1), p.e[5]])), rpg = f.rpg || {}, era = new Map(f.players.filter(p => p.id[0] === 'P' && p.s[0] >= 60).map(p => [p.id.slice(1), p.s[2] * 27 / p.s[0]]));
     const byName = lg.key === 'real.mlb' ? null : new Map(f.players.map(p => [Engine.nameKey(p.n) + '|' + p.id[0], p]));
     for (const p of players) {
       const r = byName ? byName.get(Engine.nameKey(p.name) + '|' + p.type) : null, id = byName ? r && r.id.slice(1) : p.key.slice(1), club = r ? r.t : p.team;
-      if (!id) continue;
+      if (!id) continue; if (r) p.x = r.e;
       const il = D.il && D.il.clubs[club] && D.il.clubs[club][id];
       if (il && !p.status) { const n = /^D(\d+)/.exec(il[0]); if (n) p.status = 'IL' + n[1]; else if (/minor|reassign|option/i.test(il[1])) p.status = 'NA'; p.note = il[1]; }
       if (!D.mlb || !Object.keys(D.mlb.teams).length) { p.day = null; continue; }
       const g = D.mlb.teams[club]; if (!g) { p.day = { play: false, text: 'No game today' }; continue; }
       const a = g[0], where = (a.home ? 'vs ' : 'at ') + a.opp;
-      if (p.type === 'P') { const st = g.find(x => String(x.sp) === id), rp = p.elig.includes('RP'); p.day = st ? { play: true, text: `Starts today ${st.home ? 'vs' : 'at'} ${st.opp}` } : rp ? { play: true, text: where } : { play: false, text: g.every(x => x.sp) ? 'Not pitching today' : `${where}, starter not named` }; continue; }
+      if (p.type === 'P') { const st = g.find(x => String(x.sp) === id), rp = p.elig.includes('RP'); p.day = st ? { play: true, start: true, home: st.home, obats: rpg[st.opp] ?? null, text: `Starts today ${st.home ? 'vs' : 'at'} ${st.opp}` } : rp ? { play: true, text: where } : { play: false, text: g.every(x => x.sp) ? 'Not pitching today' : `${where}, starter not named` }; continue; }
       const named = g.filter(x => x.line), on = named.find(x => x.line[id]), e = era.get(String((on || a).osp));
       // Hitters gain about 12% against a weak starter and lose about 8% against an ace.
       const bonus = e == null ? 0 : e < 3 ? -0.8 : e >= 5.25 ? 1.2 : e >= 4.5 ? 0.4 : 0;
-      p.day = named.length === g.length && !on ? { play: false, text: 'Not in today’s lineup' } : { play: true, bonus, text: `${on ? `Batting ${on.line[id]}, ` : ''}${where}${a.ospName ? `, facing ${a.ospName}${e != null ? ` (${e.toFixed(2)} ERA)` : ''}` : ''}` };
+      p.day = named.length === g.length && !on ? { play: false, text: 'Not in today’s lineup' } : { play: true, bonus, slot: on ? on.line[id] : null, osp: xw.get(String((on || a).osp)) ?? null, text: `${on ? `Batting ${on.line[id]}, ` : ''}${where}${a.ospName ? `, facing ${a.ospName}${e != null ? ` (${e.toFixed(2)} ERA)` : ''}` : ''}` };
     }
   }
   const api = { D, nfl, wind, mlbDay, mlbIL, apply, status, index, trim, dayKey };

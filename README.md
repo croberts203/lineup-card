@@ -15,3 +15,7 @@ Fantasy football and baseball companion. Runs three ways: made-up sample leagues
 The app has a Check connection button that tries every kind of Yahoo request.
 
 Tested on recorded Yahoo responses and a mock sign-in, not yet on a live Yahoo account. Check first: player stats, free-agent sorting, average draft position, and whether picks show during a live draft.
+
+## Success scores
+
+`score.js` gives every move a score from 0 to 100: the chance it works out. Each source of advice (forecast, playing time, betting lines, injuries, opponent, expert rankings, and for baseball batting order, opposing starter, strikeout rate, innings and so on) has a weight fitted by logistic regression on pairs of players. Football weights were fitted on 2022 to 2025 and checked on 2026. Baseball weights were fitted on games up to early August 2026 and checked on the rest. The Lineup tab lists every weight and the test results.

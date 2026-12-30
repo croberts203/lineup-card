@@ -79,7 +79,14 @@ for r in load("tm"):
 for t, w in D.items(): out.append({"id": "DEF-" + t, "n": t + " defense", "p": "DEF", "t": t, "s": "", "i": "", "a": None, "w": [[w[k], 0] if k in w else None for k in range(1, last+1)], "v": None})
 out.sort(key=lambda p: -sum(x[0] + x[1]/2 for x in p["w"] if x))
 if len(out) < 200: sys.exit("Too few players so far this season; keeping the current file.")
-json.dump({"season": Y, "week": week, "through": last, "built": datetime.date.today().isoformat(), "bye": byes, "sched": {t: {str(w): o for w, o in s.items() if w >= week} for t, s in sched.items()}, "imp": imp, "since": max([g["gameday"] for g in games if int(g["week"]) == week-1] or [""]),
+# How far players beat (or miss) their own season average against each defense, by position, steadied by four average games.
+half = {i: sum(x[0] + x[1]/2 for x in p["w"].values())/len(p["w"]) for i, p in P.items()}; tot, games_ = {}, {}
+for r in load("wk"):
+    if r["season_type"] != "REG" or r["position"] not in SK or len(P[r["player_id"]]["w"]) < 2: continue
+    k = (T(r["opponent_team"]), r["position"]); tot[k] = tot.get(k, 0) + pts(r) + f(r, "receptions")/2 - half[r["player_id"]]; games_.setdefault(k, set()).add(r["week"])
+pa = {}
+for (t, q), v in tot.items(): pa.setdefault(t, {})[q] = round(v/(len(games_[(t, q)]) + 4), 2)
+json.dump({"pa": pa, "season": Y, "week": week, "through": last, "built": datetime.date.today().isoformat(), "bye": byes, "sched": {t: {str(w): o for w, o in s.items() if w >= week} for t, s in sched.items()}, "imp": imp, "since": max([g["gameday"] for g in games if int(g["week"]) == week-1] or [""]),
            "games": [[T(g["home_team"]), T(g["away_team"]), g["gameday"], g["gametime"], 1 if g["roof"] in ("outdoors", "open") and g["location"] == "Home" else 0] for g in games if int(g["week"]) == week],
            "allowed": {t: [round(sum(v)/len(v), 2), len(v)] for t, v in allowed.items()}, "players": out}, open("nfl.json", "w"), separators=(",", ":"))
 print(Y, "week", week, len(out), "players", len(imp), "teams with expected points", os.path.getsize("nfl.json"))

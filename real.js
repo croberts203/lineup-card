@@ -6,6 +6,7 @@
   const SLOTS = [['QB', 1], ['WR', 2], ['RB', 2], ['TE', 1], ['W/R/T', 1], ['K', 1], ['DEF', 1], ['BN', 6], ['IR', 1]];
   const league = (f, o) => ({ key: 'real.nfl', name: o.name || 'My league', sport: 'nfl', season: f.season, week: f.week, endWeek: 17, scoring: 'points', playoffTeams: 0, playoffStart: 15, cats: [], numTeams: o.teams.length, real: true, experts: o.experts && o.experts.week === f.week && o.experts.season === f.season ? o.experts.ranks : null,
     slots: SLOTS.map(([pos, n]) => ({ pos, count: (o.slots && o.slots[pos]) ?? n })) });
+  const against = (f, opp, q) => opp && f.pa && f.pa[at(opp)] ? f.pa[at(opp)][q] : undefined;
   const at = x => String(x || '').replace('@', '');
   function player(f, r, ppr) {
     const pt = w => w ? w[0] + ppr * w[1] : 0, got = r.w.filter(Boolean), opp = (f.sched[r.t] || {})[f.week];
@@ -13,7 +14,7 @@
     const weeks = []; for (let w = f.through; w > 0 && weeks.length < 4; w--) if (f.bye[r.t] !== w) weeks.push(pt(r.w[w - 1]));
     return { key: r.id, name: r.n, team: r.t, pos: r.p, elig: FLEX[r.p] || [r.p], type: 'O', status: r.s, note: r.i, practice: r.pr || '', snap: r.x || 0, share: r.sn, bye: f.bye[r.t] || 0, slot: 'BN', stats: {}, owned: null, age: r.a,
       games: got.length, seasonPts: got.reduce((a, w) => a + pt(w), 0), recent: weeks, prev: r.v ? r.v[0] + ppr * r.v[1] : undefined, log: r.w.map(w => w ? Math.round(pt(w) * 10) / 10 : null),
-      opp, imp: f.imp[r.t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)], locked: false };
+      opp, imp: f.imp[r.t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)], vsPos: against(f, opp, r.p), locked: false };
   }
   // o: { teams: [names], own: {playerId: team number}, ppr, opp, slots }
   function build(f, o) {
@@ -53,7 +54,7 @@
   function mlbPlayer(f, r) {
     const bat = r.id[0] === 'B', gone = days(r.d, f.through), idle = !over(f) && gone >= (r.p.includes('SP') ? 12 : 7);
     return { key: r.id, name: r.n, team: r.t, pos: r.p.join(','), elig: [...r.p.filter(x => x !== 'Util'), bat ? 'Util' : 'P'], type: bat ? 'B' : 'P', status: idle ? 'Q' : '', note: idle ? `no games in ${gone} days` : '', bye: 0, slot: 'BN', owned: null,
-      born: r.y, stats: line(r.s, bat), recentStats: line(r.m, bat), before: r.v ? line(r.v, bat) : null, locked: false };
+      born: r.y, x: r.e, stats: line(r.s, bat), recentStats: line(r.m, bat), before: r.v ? line(r.v, bat) : null, locked: false };
   }
   // Next season. How well he played: this year, plus last year at half weight. How much he will play: counted separately,
   // so a short season doesn't look like a bad one. Categories are weighted by how well they repeat, with less for age.
@@ -87,7 +88,7 @@
     const by = new Map(f.players.map(r => [norm(r.n) + '|' + r.p, r]));
     for (const p of ps) {
       const pos = Engine.mainPos(p), t = YT[p.team] || p.team, r = by.get(norm(p.name) + '|' + pos), opp = f.week === lg.week ? (f.sched[t] || {})[f.week] : null;
-      if (opp) Object.assign(p, { opp, imp: f.imp[t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)] });
+      if (opp) Object.assign(p, { opp, imp: f.imp[t], oppImp: f.imp[at(opp)], oppAllowed: f.allowed[at(opp)], vsPos: against(f, opp, pos) });
       if (!r || pos === 'DEF') continue;
       p.snap = r.x || 0; p.share = r.sn; if (r.pr && lg.real) p.practice = r.pr;
       const got = r.w.filter(Boolean); p.games = Math.min(got.length, lg.week - 1) || undefined;
