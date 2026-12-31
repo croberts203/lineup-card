@@ -86,7 +86,7 @@ for r in load("wk"):
     k = (T(r["opponent_team"]), r["position"]); tot[k] = tot.get(k, 0) + pts(r) + f(r, "receptions")/2 - half[r["player_id"]]; games_.setdefault(k, set()).add(r["week"])
 pa = {}
 for (t, q), v in tot.items(): pa.setdefault(t, {})[q] = round(v/(len(games_[(t, q)]) + 4), 2)
-json.dump({"pa": pa, "season": Y, "week": week, "through": last, "built": datetime.date.today().isoformat(), "bye": byes, "sched": {t: {str(w): o for w, o in s.items() if w >= week} for t, s in sched.items()}, "imp": imp, "since": max([g["gameday"] for g in games if int(g["week"]) == week-1] or [""]),
+json.dump({"pa": pa, "season": Y, "week": week, "through": last, "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "built": datetime.date.today().isoformat(), "bye": byes, "sched": {t: {str(w): o for w, o in s.items() if w >= week} for t, s in sched.items()}, "imp": imp, "since": max([g["gameday"] for g in games if int(g["week"]) == week-1] or [""]),
            "games": [[T(g["home_team"]), T(g["away_team"]), g["gameday"], g["gametime"], 1 if g["roof"] in ("outdoors", "open") and g["location"] == "Home" else 0] for g in games if int(g["week"]) == week],
            "allowed": {t: [round(sum(v)/len(v), 2), len(v)] for t, v in allowed.items()}, "players": out}, open("nfl.json", "w"), separators=(",", ":"))
 print(Y, "week", week, len(out), "players", len(imp), "teams with expected points", os.path.getsize("nfl.json"))

@@ -29,3 +29,7 @@ Tested on recorded Yahoo responses and a mock sign-in, not yet on a live Yahoo a
 `auction.js` sets a recommended price, a likely price and a stop price for every player. `history.json` holds each player's seasons and splits plus three-year forecasts for 2027. It was built once with the scripts in `tools/history` from Retrosheet (2016 to 2026) and nflverse; rebuild it after each season.
 
 The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
+
+## Updates and morning reports
+
+The data updates every 12 hours (`.github/workflows/players.yml`). `node tools/morning.mjs nfl roster.json` prints a lineup and pickup report.

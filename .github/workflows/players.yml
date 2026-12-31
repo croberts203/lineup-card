@@ -1,6 +1,7 @@
 name: Update players
 on:
-  schedule: [{ cron: "23 10 * * *" }]
+  # Every 12 hours. GitHub often starts scheduled jobs hours late, so it looks every 3 hours and only works when 11 hours have passed.
+  schedule: [{ cron: "23 1,4,7,10,13,16,19,22 * * *" }]
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -8,9 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/build_nfl.py || echo 'NFL not updated'
-      - run: python3 tools/build_mlb.py || echo 'MLB not updated'
-      - run: node tools/grade.mjs || echo 'Not graded'
-      - run: |
+      - id: due
+        run: python3 -c "import json,datetime as d,os;a=json.load(open('nfl.json')).get('at');n=d.datetime.now(d.timezone.utc);old=not a or (n-d.datetime.fromisoformat(a.replace('Z','+00:00'))).total_seconds()>39600;print('go='+('yes' if old or os.environ['HOW']=='workflow_dispatch' else 'no'))" >> "$GITHUB_OUTPUT"
+        env: { HOW: "${{ github.event_name }}" }
+      - if: steps.due.outputs.go == 'yes'
+        run: python3 tools/build_nfl.py || echo 'NFL not updated'
+      - if: steps.due.outputs.go == 'yes'
+        run: python3 tools/build_mlb.py || echo 'MLB not updated'
+      - if: steps.due.outputs.go == 'yes'
+        run: node tools/grade.mjs || echo 'Not graded'
+      - if: steps.due.outputs.go == 'yes'
+        run: |
           git config user.name "lineup-card-bot"; git config user.email "actions@users.noreply.github.com"
           git checkout -- $(git diff --name-only | grep json | xargs -r -I{} sh -c 'python3 -m json.tool {} >/dev/null 2>&1 || echo {}') 2>/dev/null || true; git add nfl.json mlb.json record.json; git diff --cached --quiet || (git commit -m "Update players" && git push)
