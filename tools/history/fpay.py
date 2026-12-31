@@ -11,7 +11,11 @@ def dol(x,v):
 for Y in range(2018,2027):
     a=S[S.season==Y-1].set_index('player_id');b=S[S.season==Y-2].set_index('player_id');a=a[a['size']>=4].copy();m=(a['sum']+4*a.position.map(A))/(a['size']+4);p=b['mean'].where(b['size']>=6).reindex(a.index);a['p']=np.where(p.notna(),.75*m+.25*p,m);a['d']=dol(a.reset_index(),'p').values
     t=S[S.season==Y].copy();t['r']=dol(t,'sum');r=t.set_index('player_id').r.reindex(a.index).fillna(0);a['r']=r.where(r>1,0);a['y']=Y;L.append(a)
-L=pd.concat(L);L=L[L.d>=2]
+L=pd.concat(L);import json;NM=W.groupby('player_id').player_display_name.first();EX={int(Y):[dict(n=NM[i],t='O',pos=[r.position],raw=round(float(r.d),2),got=round(float(max(0,r.r-1)),2)) for i,r in q.sort_values('p',ascending=False).groupby('position').head(75).iterrows()] for Y,q in L.groupby('y')};json.dump(EX,open('exf.json','w'));L=L[L.d>=2]
 for ps in R:
     q=L[L.position==ps];f=min((((aa*q.d**bb-q.r)**2).mean(),round(aa,2),round(bb,2)) for aa,bb in product(np.arange(.3,4,.1),np.arange(.3,1.3,.05)))
     print(ps,len(q),f[1:],q.groupby(pd.cut(q.d,[2,8,15,25,40,90])).agg(paid=('d','mean'),got=('r','mean'),n=('d','size')).round(1).values.tolist())
+
+for y0 in(2022,):
+    for ps in R:
+        q=L[(L.position==ps)&(L.y<=y0)];print('to',y0,ps,min((((aa*q.d**bb-q.r)**2).mean(),round(aa,2),round(bb,2)) for aa,bb in product(np.arange(.3,4,.1),np.arange(.3,1.3,.05)))[1:])
