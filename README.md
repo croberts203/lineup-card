@@ -23,3 +23,9 @@ Tested on recorded Yahoo responses and a mock sign-in, not yet on a live Yahoo a
 ## The daily run
 
 `daily.js` plays every player's next week 2,000 times (500 for baseball), using how players at each forecast really scored from 2022 to 2025, then plays every team against every other. The Numbers tab shows it. `tools/grade.mjs` runs each morning after the player files are built: it saves the coming week's forecasts before kickoff and grades them afterwards in `record.json`.
+
+## Auctions and ten-year history
+
+`auction.js` sets a recommended price, a likely price and a stop price for every player. `history.json` holds each player's seasons and splits plus three-year forecasts for 2027. It was built once with the scripts in `tools/history` from Retrosheet (2016 to 2026) and nflverse; rebuild it after each season.
+
+The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".

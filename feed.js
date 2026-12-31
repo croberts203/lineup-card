@@ -70,6 +70,16 @@
     }
     return D.mlb = { date, at: Date.now(), teams };
   }
+  // Ballpark and temperature. How much each park adds to a hitter's day, from 24,263 games in 2016 to 2026; each 10 degrees above 73 adds 5 percent.
+  const PARK = {LAA: -0.027, TEX: -0.022, ATL: -0.051, BAL: 0.008, BOS: 0.026, CHC: -0.023, CWS: 0.014, CIN: 0.037, CLE: -0.035, COL: 0.197, DET: -0.012, HOU: -0.059, KC: -0.016, LAD: -0.078, MIA: -0.067, MIL: -0.046, MIN: 0.021, NYM: -0.084, NYY: -0.028, PHI: -0.024, AZ: -0.02, PIT: -0.051, ATH: 0.109, SD: -0.071, SEA: -0.049, SF: -0.099, STL: -0.121, TB: -0.088, TOR: 0.004, WSH: 0.023}, SKY = {LAA: [33.8, -117.88], ATL: [33.89, -84.47], BAL: [39.28, -76.62], BOS: [42.35, -71.1], CHC: [41.95, -87.66], CWS: [41.83, -87.63], CIN: [39.1, -84.51], CLE: [41.5, -81.69], COL: [39.76, -104.99], DET: [42.34, -83.05], KC: [39.05, -94.48], LAD: [34.07, -118.24], MIN: [44.98, -93.28], NYM: [40.76, -73.85], NYY: [40.83, -73.93], PHI: [39.91, -75.17], PIT: [40.45, -80.01], ATH: [38.58, -121.51], SD: [32.71, -117.16], SF: [37.78, -122.39], STL: [38.62, -90.19], WSH: [38.87, -77.01], MIL: [43.03, -87.97], SEA: [47.59, -122.33], TOR: [43.64, -79.39]};
+  async function mlbWx() {
+    if (!D.mlb) return; const home = [...new Set(Object.entries(D.mlb.teams).filter(([k, g]) => g.some(x => x.home) && SKY[k]).map(([k]) => k))]; if (!home.length) return;
+    const day = D.mlb.date, c = keep.get('mlbwx'); if (c && c.date === day && Date.now() - c.t < 3 * 36e5) { D.mlbwx = c; return; }
+    const r = [].concat(await get(`https://api.open-meteo.com/v1/forecast?latitude=${home.map(k => SKY[k][0])}&longitude=${home.map(k => SKY[k][1])}&hourly=temperature_2m&temperature_unit=fahrenheit&timezone=GMT&start_date=${day}&end_date=${new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10)}`)), at = {};
+    home.forEach((k, i) => { const g = D.mlb.teams[k].find(x => x.home), j = r[i].hourly.time.indexOf(String(g.time).slice(0, 13) + ':00'); if (j >= 0) at[k] = Math.round(r[i].hourly.temperature_2m[j]); });
+    D.mlbwx = { date: day, t: Date.now(), at }; keep.set('mlbwx', D.mlbwx);
+  }
+  const cond = (park, home) => { if (PARK[park] == null) return null; const t = D.mlbwx && D.mlbwx.at[park]; return PARK[park] + (t != null ? 0.0053 * (Math.max(35, Math.min(105, t)) - 73) : 0) + (home ? 0.03 : -0.03); };
   // Injured lists for the clubs whose players are on a fantasy team in this league, once a day.
   async function mlbIL(codes) {
     let ids = keep.get('clubs'); if (!ids) { ids = Object.fromEntries((await get(M + 'teams?sportId=1')).teams.map(t => [t.abbreviation, t.id])); keep.set('clubs', ids); }
@@ -93,9 +103,9 @@
       const named = g.filter(x => x.line), on = named.find(x => x.line[id]), e = era.get(String((on || a).osp));
       // Hitters gain about 12% against a weak starter and lose about 8% against an ace.
       const bonus = e == null ? 0 : e < 3 ? -0.8 : e >= 5.25 ? 1.2 : e >= 4.5 ? 0.4 : 0;
-      p.day = named.length === g.length && !on ? { play: false, text: 'Not in today’s lineup' } : { play: true, bonus, slot: on ? on.line[id] : null, osp: xw.get(String((on || a).osp)) ?? null, text: `${on ? `Batting ${on.line[id]}, ` : ''}${where}${a.ospName ? `, facing ${a.ospName}${e != null ? ` (${e.toFixed(2)} ERA)` : ''}` : ''}` };
+      p.day = named.length === g.length && !on ? { play: false, text: 'Not in today’s lineup' } : { play: true, bonus, cond: cond(a.home ? club : a.opp, a.home), slot: on ? on.line[id] : null, osp: xw.get(String((on || a).osp)) ?? null, text: `${on ? `Batting ${on.line[id]}, ` : ''}${where}${a.ospName ? `, facing ${a.ospName}${e != null ? ` (${e.toFixed(2)} ERA)` : ''}` : ''}${(t => t != null ? `, ${t}°F` : '')(D.mlbwx && D.mlbwx.at[a.home ? club : a.opp])}` };
     }
   }
-  const api = { D, nfl, wind, mlbDay, mlbIL, apply, status, index, trim, dayKey };
+  const api = { PARK, cond, mlbWx, D, nfl, wind, mlbDay, mlbIL, apply, status, index, trim, dayKey };
   if (typeof module !== 'undefined') module.exports = api; else root.Feed = api;
 })(typeof window === "undefined" ? globalThis : window);

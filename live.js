@@ -61,7 +61,8 @@
     const list = (await all(starts.map(s => () => get(base + 'sort=AR;start=' + s + ';count=25/draft_analysis').then(Yahoo.players)))).flat();
     const known = await Real.ranks(lg).catch(() => null);
     if (known) for (const p of list) { const r = known.get(Real.norm(p.name) + '|' + (lg.sport === 'mlb' ? p.type : Engine.mainPos(p))); Object.assign(p, r ? { last: r.last, shown: r.shown, stats: r.line || {} } : { last: null, stats: {} }); }
-    if (known) return { league: lg, players: Engine.draftValues(list.map(p => ({ ...p, slot: '' })), lg), results: await soft('draft picks', () => picks(key), []), mine: (teams.find(t => t.mine) || {}).key, live: true };
+    const past = lg.auction && lg.before ? await soft('last year’s auction prices', () => picks(lg.before), []) : [];
+    if (known) return { league: lg, players: Engine.draftValues(list.map(p => ({ ...p, slot: '' })), lg), results: await soft('draft picks', () => picks(key), []), mine: (teams.find(t => t.mine) || {}).key, order: teams.map(t => [t.key, t.name]), past, live: true };
     const chunks = starts.map((_, i) => list.slice(i * 25, i * 25 + 25).map(p => p.key).join(',')).filter(Boolean);
     const last = by((await all(chunks.map(k => () => get(base + 'player_keys=' + k + '/stats;type=season;season=' + (season - 1)).then(Yahoo.players)))).flat());
     const ps = list.map(p => ({ ...p, slot: '', stats: (last[p.key] || {}).stats || {}, lastPts: (last[p.key] || {}).pts || 0 }));

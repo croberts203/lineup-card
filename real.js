@@ -1,7 +1,12 @@
 // Real NFL players without a Yahoo connection: you say who owns whom, and everything else works the same.
 (function (root) {
   const files = {};
-  const load = (sport = 'nfl') => files[sport] ??= fetch(sport + '.json').then(r => { if (!r.ok) throw new Error('The player file did not load.'); return r.json(); }).catch(e => { delete files[sport]; throw e; });
+  const load = (sport = 'nfl') => files[sport] ??= fetch(sport + '.json').then(r => { if (!r.ok) throw new Error('The player file did not load.'); return r.json(); }).then(async f => { lists[sport] = f.players; await history(); return f; }).catch(e => { delete files[sport]; throw e; });
+  // Ten years of history, loaded once. The board uses its three-year forecasts.
+  let H = null, HN = null; const history = () => H ? Promise.resolve(H) : fetch('history.json').then(r => r.ok ? r.json() : null).then(h => (H = h && h.players)).catch(() => null);
+  // A player's record by id, or by name for Yahoo players.
+  function past(p) { if (!H) return null; if (H[p.key]) return H[p.key]; if (!HN) { HN = new Map(); for (const [k, l] of Object.entries(lists)) for (const r of l) HN.set(norm(r.n) + '|' + (k === 'mlb' ? r.id[0] : r.p), r.id); } return H[HN.get(norm(p.name) + '|' + (p.type === 'B' || p.type === 'P' ? p.type : Engine.mainPos(p)))] || null; }
+  const lists = {};
   const FLEX = { RB: ['RB', 'W/R/T'], WR: ['WR', 'W/R/T'], TE: ['TE', 'W/R/T'] };
   const SLOTS = [['QB', 1], ['WR', 2], ['RB', 2], ['TE', 1], ['W/R/T', 1], ['K', 1], ['DEF', 1], ['BN', 6], ['IR', 1]];
   const league = (f, o) => ({ key: 'real.nfl', name: o.name || 'My league', sport: 'nfl', season: f.season, week: f.week, endWeek: 17, scoring: 'points', playoffTeams: 0, playoffStart: 15, cats: [], numTeams: o.teams.length, real: true, experts: o.experts && o.experts.week === f.week && o.experts.season === f.season ? o.experts.ranks : null,
@@ -64,8 +69,14 @@
     // Holds and quality starts are missing from last year's totals, so those use this year alone.
     return a.map((x, i) => i === 0 ? vol : b[i] == null ? (a[0] ? x / a[0] * vol : 0) : (n ? (x + 0.5 * b[i]) / n * vol : 0));
   }
-  function mlbBoard(lg0, f) {
+  function mlbBoard(lg0, f, healthy) {
     const lg = { ...lg0, name: f.season + 1 + ' draft' };
+    if (H && f.season === 2026) {
+      // Three seasons, the newest counting most, pulled toward average, with playing time set by what usually follows. Tested on 2019 to 2026.
+      const ps = f.players.map(r => { const p = mlbPlayer(f, r), bat = p.type === 'B', j = (H[r.id] || {}).j || ahead(r, bat), short = r.v && r.s[0] < 0.6 * r.v[0], up = healthy && short ? Math.max(1, (bat ? 0.92 : 0.9) * r.v[0] / j[0]) : 1; return { ...p, status: '', note: '', slot: '', adp: null, line: p.stats, short, stats: line(j.map(x => x * up), bat), recentStats: {} }; });
+      Engine.project(ps, lg); for (const p of ps) { p.last = Object.values(p.z).reduce((a, b) => a + b, 0) * (p.type === 'P' ? 0.7 : 1); /* pitchers returned about 70% as much as hitters valued the same */ p.next = p.stats; p.stats = p.line; }
+      return { league: lg, players: Engine.draftValues(ps, lg), results: [], real: true };
+    }
     const ps = f.players.map(r => { const p = mlbPlayer(f, r), bat = p.type === 'B', short = r.v && r.s[0] < 0.6 * r.v[0]; return { ...p, status: '', note: '', slot: '', adp: null, line: p.stats, short, stats: line(ahead(r, bat), bat), recentStats: {} }; });
     Engine.project(ps, lg);
     for (const p of ps) { const age = p.born ? f.season + 1 - p.born : 0; p.last = Engine.carry(p, lg) - (p.type === 'B' ? 0.26 * Math.max(0, age - 28) : 0.18 * Math.max(0, age - 30)); p.stats = p.line; }
@@ -98,7 +109,7 @@
     if (root.Feed && lg.real) { await daily(f); Feed.apply(ps, f, lg, true); }
   }
   // Fetches the same-day feeds that matter for this sport. Anything that fails is simply left out.
-  const daily = (f, clubs) => f.sched ? Promise.allSettled([Feed.nfl(f), Feed.wind(f)]) : over(f) ? Promise.resolve([]) : Promise.allSettled([Feed.mlbDay(), Feed.mlbIL(clubs)]);
-  const api = { daily, load, build, board, enrich, player, norm, ranks, over, CATS, STD, MSLOTS };
+  const daily = (f, clubs) => f.sched ? Promise.allSettled([Feed.nfl(f), Feed.wind(f)]) : over(f) ? Promise.resolve([]) : Promise.allSettled([Feed.mlbDay().then(() => Feed.mlbWx().catch(() => {})), Feed.mlbIL(clubs)]);
+  const api = { history, past, mlbBoard, daily, load, build, board, enrich, player, norm, ranks, over, CATS, STD, MSLOTS };
   if (typeof module !== 'undefined') module.exports = api; else root.Real = api;
 })(typeof window === "undefined" ? globalThis : window);

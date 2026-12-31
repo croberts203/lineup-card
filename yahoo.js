@@ -37,7 +37,7 @@
     const l = merge(json.fantasy_content.league), s = merge(l.settings);
     return {
       key: l.league_key, name: l.name, sport: l.game_code, season: +l.season,
-      week: +l.current_week, endWeek: +l.end_week, finished: !!+(l.is_finished || 0),
+      week: +l.current_week, endWeek: +l.end_week, finished: !!+(l.is_finished || 0), auction: !!+(s.is_auction_draft || 0), before: /^\d+_\d+$/.test(l.renew || '') ? l.renew.replace('_', '.l.') : '',
       scoring: l.game_code === 'nfl' || /point/.test(l.scoring_type) ? 'points' : 'cats',
       playoffTeams: +s.num_playoff_teams || 0, playoffStart: +s.playoff_start_week || 0,
       slots: (s.roster_positions || []).map(r => ({ pos: r.roster_position.position, count: +r.roster_position.count })),
@@ -83,7 +83,7 @@
       type: p.position_type, status: p.status || '', note: p.injury_note || '',
       bye: +((p.bye_weeks || {}).week) || 0, slot: sp.position || '',
       owned: po.value != null ? +po.value : null, ownedUp: po.delta != null ? num(po.delta) : 0,
-      adp: p.draft_analysis ? num(merge(p.draft_analysis).average_pick) || null : null,
+      adp: p.draft_analysis ? num(merge(p.draft_analysis).average_pick) || null : null, avgCost: p.draft_analysis ? num(merge(p.draft_analysis).average_cost) || null : null,
       stats: p.player_stats ? stats(p.player_stats) : null,
       pts: p.player_points ? num(merge(p.player_points).total) : null
     };
@@ -94,7 +94,7 @@
   }
   const players = json => coll(merge(json.fantasy_content.league).players, 'player').map(player);
 
-  const draft = json => coll(merge(json.fantasy_content.league).draft_results, 'draft_result').filter(d => d.player_key).map(d => ({ pick: +d.pick, team: d.team_key, key: d.player_key }));
+  const draft = json => coll(merge(json.fantasy_content.league).draft_results, 'draft_result').filter(d => d.player_key).map(d => ({ pick: +d.pick, team: d.team_key, key: d.player_key, cost: d.cost != null && d.cost !== '' ? +d.cost : null }));
   const api = { draft, merge, coll, leagues, settings, standings, scoreboard, roster, players };
   if (typeof module !== 'undefined') module.exports = api; else root.Yahoo = api;
 })(this);
